@@ -23,7 +23,7 @@ function carregar() {
       config: { gerente: '', pix: '', fav: '' }
     };
   }
-  d.pagamentos ||= {}; d.envios ||= {}; d.config ||= {};
+  d.pagamentos ||= {}; d.envios ||= {}; d.config ||= {}; d.avulsos ||= [];
   return d;
 }
 function salvar() {
@@ -108,6 +108,12 @@ function renderInicio() {
   const dias = Math.round((new Date(qFim(q) + 'T12:00') - new Date(hoje() + 'T12:00')) / 864e5);
   $('#hero-sub').textContent = dias === 0 ? 'Fecha hoje' : `Fecha em ${dias} dia${dias > 1 ? 's' : ''}`;
   $('#st-qtd').textContent = lista.length;
+
+  const avHoje = avDoDia(hoje()), avMes = avDoMes(hoje().slice(0, 7));
+  $('#dh-hoje').textContent = brl(somaAv(avHoje));
+  $('#dh-qtd').textContent = carros(avHoje.length);
+  $('#dh-mes').textContent = brl(somaAv(avMes));
+  $('#dh-qtd-mes').textContent = carros(avMes.length);
   $('#st-gar').textContent = db.garagistas.length;
 
   const pend = [];
@@ -171,31 +177,35 @@ function preencherSelects() {
   f.value = fa;
 }
 
-function renderServicosForm(marcados = []) {
-  $('#l-servicos').innerHTML = db.servicos.map(s => {
+function renderServ(pre, marcados = []) {
+  $(`#${pre}-servicos`).innerHTML = db.servicos.map(s => {
     const m = marcados.find(i => i.servicoId === s.id);
     return `<div class="serv-item ${m ? 'on' : ''}" data-sid="${s.id}">
-      <input type="checkbox" ${m ? 'checked' : ''} id="cb-${s.id}">
-      <label class="nm" for="cb-${s.id}" style="margin:0;color:var(--txt)">${esc(s.nome)}</label>
+      <input type="checkbox" ${m ? 'checked' : ''} id="${pre}cb-${s.id}">
+      <label class="nm" for="${pre}cb-${s.id}" style="margin:0;color:var(--txt)">${esc(s.nome)}</label>
       <input type="number" class="pr" step="0.01" min="0" value="${m ? m.valor : s.preco}">
     </div>`;
   }).join('');
-  calcTotalForm();
+  calcTotal(pre);
 }
 
-function itensForm() {
+function itensDe(pre) {
   const itens = [];
-  document.querySelectorAll('#l-servicos .serv-item').forEach(el => {
+  document.querySelectorAll(`#${pre}-servicos .serv-item`).forEach(el => {
     if (el.querySelector('input[type=checkbox]').checked) {
       const s = db.servicos.find(x => x.id === el.dataset.sid);
       itens.push({ servicoId: s.id, nome: s.nome, valor: Number(el.querySelector('.pr').value) || 0 });
     }
   });
-  const ad = $('#l-ad-desc').value.trim(), adv = Number($('#l-ad-valor').value) || 0;
+  const ad = $(`#${pre}-ad-desc`).value.trim(), adv = Number($(`#${pre}-ad-valor`).value) || 0;
   if (ad || adv) itens.push({ servicoId: null, nome: ad || 'Adicional', valor: adv });
   return itens;
 }
-function calcTotalForm() { $('#l-total').textContent = brl(itensForm().reduce((s, i) => s + i.valor, 0)); }
+function calcTotal(pre) { $(`#${pre}-total`).textContent = brl(itensDe(pre).reduce((s, i) => s + i.valor, 0)); }
+
+function renderServicosForm(marcados) { renderServ('l', marcados); }
+function itensForm() { return itensDe('l'); }
+function calcTotalForm() { calcTotal('l'); }
 
 function limparForm() {
   $('#form-lanc').reset();
@@ -230,6 +240,64 @@ function renderLancar() {
   const lista = db.lancamentos.filter(l => !f || l.garagistaId === f)
     .sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado).slice(0, 80);
   $('#lista-lanc').innerHTML = lista.length ? lista.map(l => itemLanc(l, true)).join('') : '<div class="empty">Nenhum lançamento.</div>';
+}
+
+/* ---------- DIA A DIA ---------- */
+const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito'];
+
+function avDoDia(dia) { return db.avulsos.filter(a => a.data === dia); }
+function avDoMes(ym) { return db.avulsos.filter(a => a.data.startsWith(ym)); }
+function somaAv(lista) { return lista.reduce((s, a) => s + totalLanc(a), 0); }
+const carros = n => `${n} carro${n !== 1 ? 's' : ''}`;
+
+function limparAv() {
+  const dia = $('#a-filtro').value || hoje();
+  $('#form-av').reset();
+  $('#a-id').value = '';
+  $('#a-data').value = dia;
+  $('#a-form-titulo').textContent = 'Novo carro';
+  $('#a-cancelar').hidden = true;
+  renderServ('a');
+}
+
+function editarAv(id) {
+  const a = db.avulsos.find(x => x.id === id); if (!a) return;
+  $('#a-id').value = a.id;
+  $('#a-data').value = a.data;
+  $('#a-pag').value = a.pagamento;
+  $('#a-cliente').value = a.cliente || '';
+  $('#a-tel').value = a.telefone || '';
+  $('#a-veiculo').value = a.veiculo || '';
+  $('#a-placa').value = a.placa || '';
+  $('#a-obs').value = a.obs || '';
+  const ad = a.itens.find(i => !i.servicoId);
+  $('#a-ad-desc').value = ad ? ad.nome : '';
+  $('#a-ad-valor').value = ad ? ad.valor : '';
+  renderServ('a', a.itens.filter(i => i.servicoId));
+  $('#a-form-titulo').textContent = 'Editar carro';
+  $('#a-cancelar').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderDia() {
+  const dia = $('#a-filtro').value || hoje();
+  $('#a-filtro').value = dia;
+  const lista = avDoDia(dia).sort((a, b) => b.criado - a.criado);
+  const mes = avDoMes(dia.slice(0, 7));
+  $('#d-titulo-dia').textContent = dia === hoje() ? `Hoje, ${fmtData(dia)}` : fmtData(dia);
+  $('#d-total-dia').textContent = brl(somaAv(lista));
+  $('#d-sub-dia').textContent = `${carros(lista.length)} no dia · ${brl(somaAv(mes))} no mês (${carros(mes.length)})`;
+  $('#d-formas').innerHTML = FORMAS.map(f =>
+    `<div><span>${f}</span><strong>${brl(somaAv(lista.filter(a => a.pagamento === f)))}</strong></div>`).join('');
+  $('#lista-av').innerHTML = lista.length ? lista.map(a => {
+    const veic = [a.veiculo, a.placa].filter(Boolean).join(' · ');
+    return `<div class="item">
+      <div class="info"><div class="t">${esc(a.cliente || veic || 'Cliente')}</div>
+      <div class="s">${a.cliente && veic ? esc(veic) + '<br>' : ''}${esc(a.itens.map(i => i.nome).join(', '))}<br>${esc(a.pagamento)}</div></div>
+      <div class="v">${brl(totalLanc(a))}</div>
+      <div class="acts"><button class="icon-btn" data-edit-a="${a.id}">${ICON_EDIT}</button><button class="icon-btn del" data-del-a="${a.id}">${ICON_DEL}</button></div>
+    </div>`;
+  }).join('') : '<div class="empty">Nenhum carro lançado neste dia.</div>';
 }
 
 /* ---------- QUINZENAS ---------- */
@@ -448,6 +516,7 @@ function render() {
   const v = document.querySelector('.view.active')?.id;
   if (v === 'v-inicio') renderInicio();
   if (v === 'v-lancar') renderLancar();
+  if (v === 'v-dia') renderDia();
   if (v === 'v-quinzenas') renderQuinzenas();
   if (v === 'v-garagistas') renderGaragistas();
   if (v === 'v-ajustes') renderAjustes();
@@ -464,6 +533,10 @@ document.addEventListener('click', e => {
   if (t.dataset.delL && confirm('Excluir este lançamento?')) {
     db.lancamentos = db.lancamentos.filter(l => l.id !== t.dataset.delL); salvar(); render(); toast('Lançamento excluído');
   }
+  if (t.dataset.editA) editarAv(t.dataset.editA);
+  if (t.dataset.delA && confirm('Excluir este carro?')) {
+    db.avulsos = db.avulsos.filter(a => a.id !== t.dataset.delA); salvar(); render(); toast('Carro excluído');
+  }
   if (t.dataset.editG) {
     const g = db.garagistas.find(x => x.id === t.dataset.editG);
     $('#g-id').value = g.id; $('#g-nome').value = g.nome; $('#g-resp').value = g.responsavel || ''; $('#g-tel').value = g.telefone || '';
@@ -477,7 +550,7 @@ document.addEventListener('click', e => {
     db.garagistas = db.garagistas.filter(g => g.id !== t.dataset.delG); salvar(); render(); toast('Garagista excluído');
   }
   if (t.dataset.delS && confirm('Remover este serviço da tabela?')) {
-    db.servicos = db.servicos.filter(s => s.id !== t.dataset.delS); salvar(); renderAjustes(); renderServicosForm();
+    db.servicos = db.servicos.filter(s => s.id !== t.dataset.delS); salvar(); renderAjustes(); renderServicosForm(); renderServ('a');
   }
 });
 
@@ -526,6 +599,36 @@ $('#form-gar').addEventListener('submit', e => {
 });
 $('#g-cancelar').onclick = limparGar;
 
+$('#a-servicos').addEventListener('change', e => {
+  const item = e.target.closest('.serv-item');
+  if (item && e.target.type === 'checkbox') item.classList.toggle('on', e.target.checked);
+  calcTotal('a');
+});
+['#a-servicos', '#a-ad-valor', '#a-ad-desc'].forEach(s => $(s).addEventListener('input', () => calcTotal('a')));
+$('#a-placa').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+$('#a-filtro').addEventListener('change', () => { if (!$('#a-id').value) $('#a-data').value = $('#a-filtro').value; renderDia(); });
+$('#a-cancelar').onclick = limparAv;
+
+$('#form-av').addEventListener('submit', e => {
+  e.preventDefault();
+  const itens = itensDe('a');
+  if (!itens.length) return toast('Marque ao menos um serviço');
+  const id = $('#a-id').value;
+  const dados = {
+    data: $('#a-data').value, pagamento: $('#a-pag').value,
+    cliente: $('#a-cliente').value.trim(), telefone: $('#a-tel').value.trim(),
+    veiculo: $('#a-veiculo').value.trim(), placa: $('#a-placa').value.trim(),
+    itens, obs: $('#a-obs').value.trim()
+  };
+  if (id) Object.assign(db.avulsos.find(a => a.id === id), dados);
+  else db.avulsos.push({ id: uid(), criado: Date.now(), ...dados });
+  salvar();
+  $('#a-filtro').value = dados.data;
+  limparAv();
+  renderDia();
+  toast(id ? 'Carro atualizado' : 'Carro salvo');
+});
+
 $('#q-prev').onclick = () => { qAtual = qMover(qAtual, -1); renderQuinzenas(); };
 $('#q-next').onclick = () => { qAtual = qMover(qAtual, 1); renderQuinzenas(); };
 
@@ -534,13 +637,13 @@ $('#lista-serv').addEventListener('change', e => {
   const s = db.servicos.find(x => x.id === item.dataset.sid);
   if (e.target.classList.contains('s-nome')) s.nome = e.target.value.trim() || s.nome;
   if (e.target.classList.contains('s-preco')) s.preco = Number(e.target.value) || 0;
-  salvar(); renderServicosForm(); toast('Tabela atualizada');
+  salvar(); renderServicosForm(); renderServ('a'); toast('Tabela atualizada');
 });
 $('#s-add').onclick = () => {
   const nome = prompt('Nome do serviço:'); if (!nome) return;
   const preco = Number(String(prompt('Valor (R$):') || '0').replace(',', '.')) || 0;
   db.servicos.push({ id: uid(), nome: nome.trim(), preco });
-  salvar(); renderAjustes(); renderServicosForm();
+  salvar(); renderAjustes(); renderServicosForm(); renderServ('a');
 };
 $('#cfg-salvar').onclick = () => {
   db.config = { gerente: $('#cfg-gerente').value.trim(), pix: $('#cfg-pix').value.trim(), fav: $('#cfg-fav').value.trim() };
@@ -562,7 +665,8 @@ $('#bk-file').addEventListener('change', e => {
       const d = JSON.parse(r.result);
       if (!d.lancamentos || !d.garagistas) throw 0;
       if (!confirm('Substituir os dados atuais pelo backup?')) return;
-      db = d; salvar(); limparForm(); render(); toast('Backup importado');
+      d.avulsos ||= [];
+      db = d; salvar(); limparForm(); limparAv(); render(); toast('Backup importado');
     } catch (err) { toast('Arquivo inválido'); }
   };
   r.readAsText(f); e.target.value = '';
@@ -574,6 +678,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#mo
 db = carregar();
 qAtual = qDe(hoje());
 limparForm();
+limparAv();
 preencherSelects();
 render();
 setTimeout(() => $('#splash').classList.add('hide'), 900);

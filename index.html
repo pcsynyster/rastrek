@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RastreK">
+<title>RastreK Ribeirão | Gestão</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,500;0,600;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="splash">
+  <div class="brand brand-lg"><span class="b1">Rastre<em>K</em></span><span class="b2">Ribeirão</span></div>
+  <div class="splash-bar"></div>
+</div>
+
+<header class="topbar">
+  <div class="brand"><span class="b1">Rastre<em>K</em></span><span class="b2">Ribeirão</span></div>
+  <div class="tag">Estética e Rastreamento</div>
+</header>
+
+<main>
+  <!-- INÍCIO -->
+  <section id="v-inicio" class="view active">
+    <div class="hero">
+      <span class="label">Quinzena atual</span>
+      <h2 id="hero-periodo"></h2>
+      <div class="hero-total" id="hero-total">R$ 0,00</div>
+      <p id="hero-sub" class="muted"></p>
+    </div>
+
+    <div id="alerta-fechamento"></div>
+
+    <div class="stats">
+      <div class="stat"><span>A receber</span><strong id="st-receber">R$ 0,00</strong></div>
+      <div class="stat"><span>Recebido no mês</span><strong id="st-recebido">R$ 0,00</strong></div>
+      <div class="stat"><span>Serviços na quinzena</span><strong id="st-qtd">0</strong></div>
+      <div class="stat"><span>Garagistas</span><strong id="st-gar">0</strong></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Pendências de pagamento</h3></div>
+      <div id="lista-pendencias"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Últimos lançamentos</h3><button class="link" data-go="lancar">Ver todos</button></div>
+      <div id="ultimos"></div>
+    </div>
+  </section>
+
+  <!-- LANÇAR -->
+  <section id="v-lancar" class="view">
+    <div class="card">
+      <div class="card-head"><h3 id="form-titulo">Novo lançamento</h3></div>
+      <form id="form-lanc" autocomplete="off">
+        <input type="hidden" id="l-id">
+        <div class="grid2">
+          <label>Data<input type="date" id="l-data" required></label>
+          <label>Garagista
+            <select id="l-gar" required></select>
+          </label>
+        </div>
+        <div class="grid2">
+          <label>Veículo<input type="text" id="l-veiculo" placeholder="Ex: Onix prata"></label>
+          <label>Placa<input type="text" id="l-placa" placeholder="ABC1D23" maxlength="8"></label>
+        </div>
+        <span class="field-title">Serviços</span>
+        <div id="l-servicos" class="serv-list"></div>
+
+        <span class="field-title">Adicional (opcional)</span>
+        <div class="grid2">
+          <input type="text" id="l-ad-desc" placeholder="Descrição">
+          <input type="number" id="l-ad-valor" placeholder="Valor" step="0.01" min="0">
+        </div>
+
+        <label>Observação<textarea id="l-obs" rows="2" placeholder="Opcional"></textarea></label>
+
+        <div class="total-line"><span>Total</span><strong id="l-total">R$ 0,00</strong></div>
+        <div class="row-btns">
+          <button type="button" class="btn ghost" id="l-cancelar" hidden>Cancelar</button>
+          <button type="submit" class="btn primary">Salvar lançamento</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>Lançamentos</h3>
+        <select id="filtro-gar" class="mini"></select>
+      </div>
+      <div id="lista-lanc"></div>
+    </div>
+  </section>
+
+  <!-- QUINZENAS -->
+  <section id="v-quinzenas" class="view">
+    <div class="qnav">
+      <button class="arrow" id="q-prev" aria-label="Quinzena anterior">&#8249;</button>
+      <div class="qnav-mid">
+        <span class="label" id="q-label"></span>
+        <h2 id="q-periodo"></h2>
+      </div>
+      <button class="arrow" id="q-next" aria-label="Próxima quinzena">&#8250;</button>
+    </div>
+    <div class="q-resumo">
+      <div><span>Total</span><strong id="q-total">R$ 0,00</strong></div>
+      <div><span>Pago</span><strong id="q-pago" class="ok">R$ 0,00</strong></div>
+      <div><span>Em aberto</span><strong id="q-aberto" class="warn">R$ 0,00</strong></div>
+    </div>
+    <div id="q-lista"></div>
+  </section>
+
+  <!-- GARAGISTAS -->
+  <section id="v-garagistas" class="view">
+    <div class="card">
+      <div class="card-head"><h3 id="g-titulo">Novo garagista</h3></div>
+      <form id="form-gar" autocomplete="off">
+        <input type="hidden" id="g-id">
+        <label>Nome da garagem / loja<input type="text" id="g-nome" required placeholder="Ex: Garagem Auto Prime"></label>
+        <div class="grid2">
+          <label>Responsável<input type="text" id="g-resp" placeholder="Nome do contato"></label>
+          <label>WhatsApp<input type="tel" id="g-tel" placeholder="(16) 99999-9999"></label>
+        </div>
+        <div class="row-btns">
+          <button type="button" class="btn ghost" id="g-cancelar" hidden>Cancelar</button>
+          <button type="submit" class="btn primary">Salvar garagista</button>
+        </div>
+      </form>
+    </div>
+    <div id="lista-gar"></div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="v-ajustes" class="view">
+    <div class="card">
+      <div class="card-head"><h3>Tabela de serviços</h3><button class="link" id="s-add">+ Adicionar</button></div>
+      <div id="lista-serv"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Dados da cobrança</h3></div>
+      <label>Nome do gerente<input type="text" id="cfg-gerente" placeholder="Quem envia os relatórios"></label>
+      <label>Chave PIX<input type="text" id="cfg-pix" placeholder="CPF, CNPJ, telefone ou e-mail"></label>
+      <label>Nome do favorecido<input type="text" id="cfg-fav" placeholder="Nome que aparece no PIX"></label>
+      <button class="btn primary" id="cfg-salvar">Salvar dados</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>Backup</h3></div>
+      <p class="muted small">Os dados ficam salvos neste aparelho. Faça backup de vez em quando para não perder nada.</p>
+      <div class="row-btns">
+        <button class="btn ghost" id="bk-export">Exportar backup</button>
+        <button class="btn ghost" id="bk-import">Importar backup</button>
+        <input type="file" id="bk-file" accept=".json" hidden>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottomnav">
+  <button data-go="inicio" class="active"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></button>
+  <button data-go="lancar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Lançar</span></button>
+  <button data-go="quinzenas"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Quinzenas</span></button>
+  <button data-go="garagistas"><svg viewBox="0 0 24 24"><path d="M5 17h14l-1.5-5.5a2 2 0 0 0-2-1.5h-7a2 2 0 0 0-2 1.5z"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg><span>Garagistas</span></button>
+  <button data-go="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Ajustes</span></button>
+</nav>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="m-titulo"></h3><button class="close" id="m-fechar" aria-label="Fechar">&times;</button></div>
+    <div id="m-corpo"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

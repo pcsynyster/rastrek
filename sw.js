@@ -1,5 +1,5 @@
-const CACHE = 'rastrek-v2';
-const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'rastrek-v3';
+const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'dados.js', 'painel.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)));

@@ -1,36 +1,7 @@
-const KEY = 'rastrek_v1';
 const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 
-const SERVICOS_PADRAO = [
-  ['Preparação completa', 500],
-  ['Lavagem simples', 90],
-  ['Lavagem de chassi', 80],
-  ['Lavagem de motor', 60],
-  ['Higienização de banco de tecido', 200],
-  ['Higienização de banco de couro', 150],
-  ['Polimento + lavagem simples', 300]
-];
+let qAtual;
 
-let db, qAtual;
-
-function carregar() {
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (!d) {
-    d = {
-      servicos: SERVICOS_PADRAO.map(([nome, preco]) => ({ id: uid(), nome, preco })),
-      garagistas: [], lancamentos: [], pagamentos: {}, envios: {},
-      config: { gerente: '', pix: '', fav: '' }
-    };
-  }
-  d.pagamentos ||= {}; d.envios ||= {}; d.config ||= {}; d.avulsos ||= [];
-  return d;
-}
-function salvar() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Erro ao salvar'); }
-}
-
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 const $ = s => document.querySelector(s);
 const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,9 +59,13 @@ function toast(msg) {
   clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+function pode(el) { return !el.dataset.roles || el.dataset.roles.split(',').includes(usuario?.papel); }
+
 function ir(v) {
+  const btn = document.querySelector(`.nav [data-go="${v}"]`);
+  if (btn && !pode(btn)) v = usuario.papel === 'dono' ? 'painel' : 'inicio';
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + v));
-  document.querySelectorAll('.bottomnav button').forEach(b => b.classList.toggle('active', b.dataset.go === v));
+  document.querySelectorAll('.nav [data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === v));
   window.scrollTo(0, 0);
   render();
 }
@@ -352,7 +327,8 @@ function abrirDetalhe(garId, qk) {
   const bd = $('#d-desfazer');
   if (bd) bd.onclick = () => {
     if (!confirm('Desfazer o pagamento desta quinzena?')) return;
-    delete db.pagamentos[`${g.id}|${qKey(q)}`]; salvar(); abrirDetalhe(g.id, qKey(q)); render(); toast('Pagamento desfeito');
+    delete db.pagamentos[`${g.id}|${qKey(q)}`];
+    registrar('Desfez pagamento', `${g.nome} · ${qPeriodo(q)}`); salvar(); abrirDetalhe(g.id, qKey(q)); render(); toast('Pagamento desfeito');
   };
 }
 
@@ -372,6 +348,7 @@ function formPagamento(g, q, s) {
     const k = `${g.id}|${qKey(q)}`;
     const ant = db.pagamentos[k];
     db.pagamentos[k] = { valor: (ant ? Number(ant.valor) : 0) + v, data: $('#pg-data').value || hoje() };
+    registrar('Registrou pagamento', `${g.nome} · ${brl(v)} · ${qPeriodo(q)}`);
     salvar(); abrirDetalhe(g.id, qKey(q)); render(); toast('Pagamento registrado');
   };
 }
@@ -409,7 +386,9 @@ function enviarZap(g, q) {
   const tel = telZap(g.telefone);
   const txt = encodeURIComponent(textoRelatorio(g, q));
   window.open(tel ? `https://wa.me/${tel}?text=${txt}` : `https://wa.me/?text=${txt}`, '_blank');
-  db.envios[`${g.id}|${qKey(q)}`] = hoje(); salvar(); render();
+  db.envios[`${g.id}|${qKey(q)}`] = hoje();
+  registrar('Enviou cobrança no WhatsApp', `${g.nome} · ${qPeriodo(q)}`);
+  salvar(); render();
 }
 
 function gerarPDF(g, q) {
@@ -514,6 +493,7 @@ function renderAjustes() {
 
 function render() {
   const v = document.querySelector('.view.active')?.id;
+  if (v === 'v-painel') renderPainel();
   if (v === 'v-inicio') renderInicio();
   if (v === 'v-lancar') renderLancar();
   if (v === 'v-dia') renderDia();
@@ -531,10 +511,14 @@ document.addEventListener('click', e => {
   if (t.dataset.det) { const [g, q] = t.dataset.det.split('|'); abrirDetalhe(g, q); }
   if (t.dataset.editL) editarLanc(t.dataset.editL);
   if (t.dataset.delL && confirm('Excluir este lançamento?')) {
+    const l = db.lancamentos.find(x => x.id === t.dataset.delL);
+    if (l) registrar('Excluiu lançamento', `${garNome(l.garagistaId)} · ${[l.veiculo, l.placa].filter(Boolean).join(' ')} · ${brl(totalLanc(l))}`);
     db.lancamentos = db.lancamentos.filter(l => l.id !== t.dataset.delL); salvar(); render(); toast('Lançamento excluído');
   }
   if (t.dataset.editA) editarAv(t.dataset.editA);
   if (t.dataset.delA && confirm('Excluir este carro?')) {
+    const a = db.avulsos.find(x => x.id === t.dataset.delA);
+    if (a) registrar('Excluiu carro do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ')} · ${brl(totalLanc(a))}`);
     db.avulsos = db.avulsos.filter(a => a.id !== t.dataset.delA); salvar(); render(); toast('Carro excluído');
   }
   if (t.dataset.editG) {
@@ -547,9 +531,12 @@ document.addEventListener('click', e => {
     const qtd = db.lancamentos.filter(l => l.garagistaId === t.dataset.delG).length;
     if (qtd && !confirm(`Esse garagista tem ${qtd} lançamento(s). Excluir mesmo assim? Os lançamentos ficam registrados.`)) return;
     if (!qtd && !confirm('Excluir este garagista?')) return;
+    registrar('Excluiu garagista', garNome(t.dataset.delG));
     db.garagistas = db.garagistas.filter(g => g.id !== t.dataset.delG); salvar(); render(); toast('Garagista excluído');
   }
   if (t.dataset.delS && confirm('Remover este serviço da tabela?')) {
+    const sv = db.servicos.find(x => x.id === t.dataset.delS);
+    if (sv) registrar('Removeu serviço da tabela', sv.nome);
     db.servicos = db.servicos.filter(s => s.id !== t.dataset.delS); salvar(); renderAjustes(); renderServicosForm(); renderServ('a');
   }
 });
@@ -579,6 +566,8 @@ $('#form-lanc').addEventListener('submit', e => {
   };
   if (id) Object.assign(db.lancamentos.find(l => l.id === id), dados);
   else db.lancamentos.push({ id: uid(), criado: Date.now(), ...dados });
+  registrar(id ? 'Editou lançamento' : 'Lançou serviço de garagista',
+    `${garNome(dados.garagistaId)} · ${[dados.veiculo, dados.placa].filter(Boolean).join(' ')} · ${brl(itens.reduce((s, i) => s + i.valor, 0))}`);
   salvar();
   const gar = dados.garagistaId;
   limparForm();
@@ -594,6 +583,7 @@ $('#form-gar').addEventListener('submit', e => {
   if (!dados.nome) return;
   if (id) Object.assign(db.garagistas.find(g => g.id === id), dados);
   else db.garagistas.push({ id: uid(), ...dados });
+  registrar(id ? 'Editou garagista' : 'Cadastrou garagista', dados.nome);
   salvar(); limparGar(); renderGaragistas(); preencherSelects();
   toast(id ? 'Garagista atualizado' : 'Garagista cadastrado');
 });
@@ -622,6 +612,8 @@ $('#form-av').addEventListener('submit', e => {
   };
   if (id) Object.assign(db.avulsos.find(a => a.id === id), dados);
   else db.avulsos.push({ id: uid(), criado: Date.now(), ...dados });
+  registrar(id ? 'Editou carro do dia a dia' : 'Lançou carro do dia a dia',
+    `${[dados.cliente, dados.veiculo, dados.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${dados.pagamento} · ${brl(itens.reduce((s, i) => s + i.valor, 0))}`);
   salvar();
   $('#a-filtro').value = dados.data;
   limparAv();
@@ -637,16 +629,19 @@ $('#lista-serv').addEventListener('change', e => {
   const s = db.servicos.find(x => x.id === item.dataset.sid);
   if (e.target.classList.contains('s-nome')) s.nome = e.target.value.trim() || s.nome;
   if (e.target.classList.contains('s-preco')) s.preco = Number(e.target.value) || 0;
+  registrar('Alterou tabela de serviços', `${s.nome} · ${brl(s.preco)}`);
   salvar(); renderServicosForm(); renderServ('a'); toast('Tabela atualizada');
 });
 $('#s-add').onclick = () => {
   const nome = prompt('Nome do serviço:'); if (!nome) return;
   const preco = Number(String(prompt('Valor (R$):') || '0').replace(',', '.')) || 0;
   db.servicos.push({ id: uid(), nome: nome.trim(), preco });
+  registrar('Adicionou serviço na tabela', `${nome.trim()} · ${brl(preco)}`);
   salvar(); renderAjustes(); renderServicosForm(); renderServ('a');
 };
 $('#cfg-salvar').onclick = () => {
   db.config = { gerente: $('#cfg-gerente').value.trim(), pix: $('#cfg-pix').value.trim(), fav: $('#cfg-fav').value.trim() };
+  registrar('Alterou dados da cobrança');
   salvar(); toast('Dados salvos');
 };
 
@@ -665,8 +660,9 @@ $('#bk-file').addEventListener('change', e => {
       const d = JSON.parse(r.result);
       if (!d.lancamentos || !d.garagistas) throw 0;
       if (!confirm('Substituir os dados atuais pelo backup?')) return;
-      d.avulsos ||= [];
-      db = d; salvar(); limparForm(); limparAv(); render(); toast('Backup importado');
+      db = normalizar(d);
+      registrar('Importou backup');
+      salvar(); limparForm(); limparAv(); render(); toast('Backup importado');
     } catch (err) { toast('Arquivo inválido'); }
   };
   r.readAsText(f); e.target.value = '';
@@ -675,14 +671,53 @@ $('#bk-file').addEventListener('change', e => {
 $('#m-fechar').onclick = () => { $('#modal').hidden = true; };
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 
-db = carregar();
-qAtual = qDe(hoje());
-limparForm();
-limparAv();
-preencherSelects();
-render();
-setTimeout(() => $('#splash').classList.add('hide'), 900);
-setTimeout(() => $('#splash').remove(), 1500);
+document.addEventListener('click', e => { if (e.target.closest('[data-sair]') && confirm('Sair do app?')) sair(); });
+
+$('#form-login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('#lg-btn');
+  btn.disabled = true; btn.textContent = 'Entrando...'; $('#lg-erro').textContent = '';
+  try {
+    await entrar($('#lg-usuario').value, $('#lg-senha').value);
+    await iniciarApp();
+  } catch (err) {
+    $('#lg-erro').textContent = err.message || 'Não foi possível entrar';
+  }
+  btn.disabled = false; btn.textContent = 'Entrar';
+});
+
+async function iniciarApp() {
+  await carregarDados();
+  aoMudarRemoto = () => { preencherSelects(); render(); };
+  document.body.dataset.papel = usuario.papel;
+  document.querySelectorAll('[data-roles]').forEach(el => { el.hidden = !pode(el); });
+  document.querySelectorAll('.u-nome').forEach(el => el.textContent = usuario.nome);
+  document.querySelectorAll('.u-papel').forEach(el => el.textContent = usuario.papel === 'dono' ? 'Dono' : 'Gerente');
+  $('#bk-texto').textContent = ONLINE
+    ? 'Os dados ficam salvos online e aparecem para o dono e para o gerente. O backup é uma cópia extra.'
+    : 'Modo de teste: os dados ficam salvos só neste aparelho. Faça backup de vez em quando.';
+  $('#login').hidden = true;
+  $('#app').hidden = false;
+  qAtual = qDe(hoje());
+  limparForm();
+  limparAv();
+  preencherSelects();
+  ir(usuario.papel === 'dono' ? 'painel' : 'inicio');
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  $('#lg-modo').textContent = ONLINE ? '' : 'Modo de teste (dados salvos neste aparelho)';
+  try {
+    if (await carregarPerfil()) await iniciarApp();
+    else $('#login').hidden = false;
+  } catch (err) {
+    console.error(err);
+    $('#login').hidden = false;
+    $('#lg-erro').textContent = 'Não foi possível carregar os dados. Verifique a internet.';
+  }
+  $('#splash').classList.add('hide');
+  setTimeout(() => $('#splash').remove(), 600);
+});
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

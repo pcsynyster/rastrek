@@ -266,13 +266,59 @@ function renderDia() {
     `<div><span>${f}</span><strong>${brl(somaAv(lista.filter(a => a.pagamento === f)))}</strong></div>`).join('');
   $('#lista-av').innerHTML = lista.length ? lista.map(a => {
     const veic = [a.veiculo, a.placa].filter(Boolean).join(' · ');
-    return `<div class="item">
-      <div class="info"><div class="t">${esc(a.cliente || veic || 'Cliente')}</div>
-      <div class="s">${a.cliente && veic ? esc(veic) + '<br>' : ''}${esc(a.itens.map(i => i.nome).join(', '))}<br>${esc(a.pagamento)}</div></div>
-      <div class="v">${brl(totalLanc(a))}</div>
-      <div class="acts"><button class="icon-btn" data-edit-a="${a.id}">${ICON_EDIT}</button><button class="icon-btn del" data-del-a="${a.id}">${ICON_DEL}</button></div>
+    const status = a.avisado
+      ? `<span class="badge pago">Cliente avisado ${horaTxt(a.avisado)}</span>`
+      : '<span class="badge aberta">Em serviço</span>';
+    const botao = a.telefone
+      ? `<button class="btn sm green" data-avisar-a="${a.id}">${a.avisado ? 'Avisar de novo' : 'Avisar que está pronto'}</button>`
+      : `<button class="btn sm ghost" data-edit-a="${a.id}">Adicionar WhatsApp</button>`;
+    return `<div class="item av-item">
+      <div class="av-top">
+        <div class="info"><div class="t">${esc(a.cliente || veic || 'Cliente')}</div>
+        <div class="s">${a.cliente && veic ? esc(veic) + '<br>' : ''}${esc(a.itens.map(i => i.nome).join(', '))}<br>${esc(a.pagamento)}</div></div>
+        <div class="v">${brl(totalLanc(a))}</div>
+        <div class="acts"><button class="icon-btn" data-edit-a="${a.id}">${ICON_EDIT}</button><button class="icon-btn del" data-del-a="${a.id}">${ICON_DEL}</button></div>
+      </div>
+      <div class="av-bottom">${status}${botao}</div>
     </div>`;
   }).join('') : '<div class="empty">Nenhum carro lançado neste dia.</div>';
+  preencherClientes();
+}
+
+function horaTxt(iso) { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+
+function clientesConhecidos() {
+  const m = new Map();
+  [...db.avulsos].sort((a, b) => (a.criado || 0) - (b.criado || 0)).forEach(a => {
+    if (a.cliente && a.telefone) m.set(a.cliente.trim().toLowerCase(), { nome: a.cliente.trim(), telefone: a.telefone });
+  });
+  return m;
+}
+
+function preencherClientes() {
+  $('#a-clientes').innerHTML = [...clientesConhecidos().values()]
+    .map(c => `<option value="${esc(c.nome)}">${esc(c.telefone)}</option>`).join('');
+}
+
+function avisarPronto(id) {
+  const a = db.avulsos.find(x => x.id === id); if (!a) return;
+  const tel = telZap(a.telefone);
+  if (!tel) return toast('WhatsApp do cliente inválido');
+  const veic = [a.veiculo, a.placa ? `placa ${a.placa}` : ''].filter(Boolean).join(', ');
+  const msg = [
+    `Olá${a.cliente ? ', ' + a.cliente.split(' ')[0] : ''}! Aqui é da *RastreK Ribeirão*.`,
+    '',
+    `Seu carro${veic ? ` (${veic})` : ''} já está *pronto* e pode ser retirado.`,
+    '',
+    `Serviço: ${a.itens.map(i => i.nome).join(', ')}`,
+    `Valor: ${brl(totalLanc(a))}`,
+    '',
+    'Obrigado pela preferência!'
+  ].join('\n');
+  window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+  a.avisado = new Date().toISOString();
+  registrar('Avisou cliente que o carro está pronto', [a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · '));
+  salvar(); renderDia();
 }
 
 /* ---------- QUINZENAS ---------- */
@@ -516,6 +562,7 @@ document.addEventListener('click', e => {
     db.lancamentos = db.lancamentos.filter(l => l.id !== t.dataset.delL); salvar(); render(); toast('Lançamento excluído');
   }
   if (t.dataset.editA) editarAv(t.dataset.editA);
+  if (t.dataset.avisarA) avisarPronto(t.dataset.avisarA);
   if (t.dataset.delA && confirm('Excluir este carro?')) {
     const a = db.avulsos.find(x => x.id === t.dataset.delA);
     if (a) registrar('Excluiu carro do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ')} · ${brl(totalLanc(a))}`);
@@ -596,6 +643,10 @@ $('#a-servicos').addEventListener('change', e => {
 });
 ['#a-servicos', '#a-ad-valor', '#a-ad-desc'].forEach(s => $(s).addEventListener('input', () => calcTotal('a')));
 $('#a-placa').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); });
+$('#a-cliente').addEventListener('change', e => {
+  const c = clientesConhecidos().get(e.target.value.trim().toLowerCase());
+  if (c && !$('#a-tel').value.trim()) $('#a-tel').value = c.telefone;
+});
 $('#a-filtro').addEventListener('change', () => { if (!$('#a-id').value) $('#a-data').value = $('#a-filtro').value; renderDia(); });
 $('#a-cancelar').onclick = limparAv;
 

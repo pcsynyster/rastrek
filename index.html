@@ -230,13 +230,15 @@
                 </label>
               </div>
               <div class="grid2">
-                <label>Cliente<input type="text" id="a-cliente" placeholder="Nome (opcional)"></label>
-                <label>WhatsApp<input type="tel" id="a-tel" placeholder="Opcional"></label>
+                <label>Cliente<input type="text" id="a-cliente" placeholder="Nome do cliente" list="a-clientes"></label>
+                <label>WhatsApp<input type="tel" id="a-tel" placeholder="(16) 99999-9999"></label>
+                <datalist id="a-clientes"></datalist>
               </div>
               <div class="grid2">
                 <label>Veículo<input type="text" id="a-veiculo" placeholder="Ex: Gol branco"></label>
                 <label>Placa<input type="text" id="a-placa" placeholder="ABC1D23" maxlength="8"></label>
               </div>
+              <p class="dica">Com o WhatsApp preenchido, você avisa o cliente quando o carro ficar pronto.</p>
               <span class="field-title">Serviços</span>
               <div id="a-servicos" class="serv-list"></div>
 

@@ -86,7 +86,9 @@ function renderInicio() {
 
   const avHoje = avDoDia(hoje()), avMes = avDoMes(hoje().slice(0, 7));
   $('#dh-hoje').textContent = brl(somaAv(avHoje));
-  $('#dh-qtd').textContent = carros(avHoje.length);
+  const abertosAv = avAbertos();
+  const somaAbertoAv = somaAv(abertosAv);
+  $('#dh-qtd').textContent = carros(avHoje.length) + (somaAv(avHoje.filter(emAberto)) ? ` · ${brl(somaAv(avHoje.filter(emAberto)))} em aberto` : '');
   $('#dh-mes').textContent = brl(somaAv(avMes));
   $('#dh-qtd-mes').textContent = carros(avMes.length);
   $('#st-gar').textContent = db.garagistas.length;
@@ -99,7 +101,7 @@ function renderInicio() {
       if (s.total > 0 && s.aberto > 0) pend.push({ g, q: qq, s });
     });
   }
-  $('#st-receber').textContent = brl(pend.reduce((s, p) => s + p.s.aberto, 0));
+  $('#st-receber').textContent = brl(pend.reduce((s, p) => s + p.s.aberto, 0) + somaAbertoAv);
 
   const mes = `${q.y}-${pad(q.m)}`;
   const recebido = Object.values(db.pagamentos).filter(p => p.data?.startsWith(mes)).reduce((s, p) => s + (Number(p.valor) || 0), 0);
@@ -118,16 +120,25 @@ function renderInicio() {
   }
   $('#alerta-fechamento').innerHTML = alerta;
 
-  $('#lista-pendencias').innerHTML = pend.length ? pend
+  $('#lista-pendencias').innerHTML = (pend.length || abertosAv.length) ? pend
     .sort((a, b) => qKey(a.q).localeCompare(qKey(b.q)))
     .map(p => `<div class="item">
       <div class="info"><div class="t">${esc(p.g.nome)}</div><div class="s">${qPeriodo(p.q)} · <span class="badge ${p.s.status}">${STATUS_TXT[p.s.status]}</span>${p.s.enviado ? ' · enviado' : ''}</div></div>
       <div class="v">${brl(p.s.aberto)}</div>
       <button class="btn sm dark" data-det="${p.g.id}|${qKey(p.q)}">Abrir</button>
-    </div>`).join('') : '<div class="empty">Nenhuma pendência. Tudo recebido.</div>';
+    </div>`).join('') + abertosAv.map(itemAvAberto).join('') : '<div class="empty">Nenhuma pendência. Tudo recebido.</div>';
 
   const ult = [...db.lancamentos].sort((a, b) => b.data.localeCompare(a.data) || b.criado - a.criado).slice(0, 5);
   $('#ultimos').innerHTML = ult.length ? ult.map(itemLanc).join('') : '<div class="empty">Nenhum lançamento ainda.</div>';
+}
+
+function itemAvAberto(a) {
+  return `<div class="item">
+    <div class="info"><div class="t">${esc(a.cliente || [a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente')}</div>
+    <div class="s">Dia a dia · ${fmtCurta(a.data)}${a.cliente && a.veiculo ? ' · ' + esc(a.veiculo) : ''} · <span class="badge atrasado">Pagamento em aberto</span></div></div>
+    <div class="v">${brl(totalLanc(a))}</div>
+    <button class="btn sm dark" data-ir-dia="${a.data}">Abrir</button>
+  </div>`;
 }
 
 function itemLanc(l, comAcoes) {
@@ -223,6 +234,9 @@ const FORMAS = ['Pix', 'Dinheiro', 'Cartão de débito', 'Cartão de crédito'];
 function avDoDia(dia) { return db.avulsos.filter(a => a.data === dia); }
 function avDoMes(ym) { return db.avulsos.filter(a => a.data.startsWith(ym)); }
 function somaAv(lista) { return lista.reduce((s, a) => s + totalLanc(a), 0); }
+function emAberto(a) { return a.aberto === true; }
+function avAbertos() { return db.avulsos.filter(emAberto).sort((a, b) => a.data.localeCompare(b.data)); }
+function pagTxt(a) { return emAberto(a) ? 'Pagamento em aberto' : a.pagamento; }
 const carros = n => `${n} carro${n !== 1 ? 's' : ''}`;
 
 function limparAv() {
@@ -239,7 +253,7 @@ function editarAv(id) {
   const a = db.avulsos.find(x => x.id === id); if (!a) return;
   $('#a-id').value = a.id;
   $('#a-data').value = a.data;
-  $('#a-pag').value = a.pagamento;
+  $('#a-pag').value = emAberto(a) ? 'aberto' : a.pagamento;
   $('#a-cliente').value = a.cliente || '';
   $('#a-tel').value = a.telefone || '';
   $('#a-veiculo').value = a.veiculo || '';
@@ -261,9 +275,11 @@ function renderDia() {
   const mes = avDoMes(dia.slice(0, 7));
   $('#d-titulo-dia').textContent = dia === hoje() ? `Hoje, ${fmtData(dia)}` : fmtData(dia);
   $('#d-total-dia').textContent = brl(somaAv(lista));
+  const abertoDia = somaAv(lista.filter(emAberto));
   $('#d-sub-dia').textContent = `${carros(lista.length)} no dia · ${brl(somaAv(mes))} no mês (${carros(mes.length)})`;
   $('#d-formas').innerHTML = FORMAS.map(f =>
-    `<div><span>${f}</span><strong>${brl(somaAv(lista.filter(a => a.pagamento === f)))}</strong></div>`).join('');
+    `<div><span>${f}</span><strong>${brl(somaAv(lista.filter(a => !emAberto(a) && a.pagamento === f)))}</strong></div>`).join('')
+    + `<div class="pag-aberto"><span>Em aberto</span><strong>${brl(abertoDia)}</strong></div>`;
   $('#lista-av').innerHTML = lista.length ? lista.map(a => {
     const veic = [a.veiculo, a.placa].filter(Boolean).join(' · ');
     const status = a.avisado
@@ -275,11 +291,14 @@ function renderDia() {
     return `<div class="item av-item">
       <div class="av-top">
         <div class="info"><div class="t">${esc(a.cliente || veic || 'Cliente')}</div>
-        <div class="s">${a.cliente && veic ? esc(veic) + '<br>' : ''}${esc(a.itens.map(i => i.nome).join(', '))}<br>${esc(a.pagamento)}</div></div>
+        <div class="s">${a.cliente && veic ? esc(veic) + '<br>' : ''}${esc(a.itens.map(i => i.nome).join(', '))}<br>${esc(pagTxt(a))}${!emAberto(a) && a.pagoEm && a.pagoEm !== a.data ? ' · pago em ' + fmtCurta(a.pagoEm) : ''}</div></div>
         <div class="v">${brl(totalLanc(a))}</div>
         <div class="acts"><button class="icon-btn" data-edit-a="${a.id}">${ICON_EDIT}</button><button class="icon-btn del" data-del-a="${a.id}">${ICON_DEL}</button></div>
       </div>
-      <div class="av-bottom">${status}${botao}</div>
+      <div class="av-bottom">
+        <div class="av-badges">${status}${emAberto(a) ? '<span class="badge atrasado">A receber</span>' : ''}</div>
+        <div class="av-btns">${emAberto(a) ? `<button class="btn sm primary" data-receber-a="${a.id}">Receber</button>` : ''}${botao}</div>
+      </div>
     </div>`;
   }).join('') : '<div class="empty">Nenhum carro lançado neste dia.</div>';
   preencherClientes();
@@ -300,6 +319,30 @@ function preencherClientes() {
     .map(c => `<option value="${esc(c.nome)}">${esc(c.telefone)}</option>`).join('');
 }
 
+function receberAv(id) {
+  const a = db.avulsos.find(x => x.id === id); if (!a) return;
+  $('#m-titulo').textContent = 'Receber pagamento';
+  $('#m-corpo').innerHTML = `
+    <p class="muted small">${esc([a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente')} · lançado em ${fmtData(a.data)}</p>
+    <div class="det-total"><span>Valor</span><strong>${brl(totalLanc(a))}</strong></div>
+    <div class="grid2">
+      <label>Forma de pagamento<select id="rc-forma">${FORMAS.map(f => `<option>${f}</option>`).join('')}</select></label>
+      <label>Data<input type="date" id="rc-data" value="${hoje()}"></label>
+    </div>
+    <button class="btn primary" style="width:100%" id="rc-ok">Confirmar pagamento</button>`;
+  $('#modal').hidden = false;
+  $('#rc-ok').onclick = () => {
+    a.aberto = false;
+    a.pagamento = $('#rc-forma').value;
+    a.pagoEm = $('#rc-data').value || hoje();
+    registrar('Recebeu pagamento do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${a.pagamento} · ${brl(totalLanc(a))}`);
+    salvar();
+    $('#modal').hidden = true;
+    render();
+    toast('Pagamento recebido');
+  };
+}
+
 function avisarPronto(id) {
   const a = db.avulsos.find(x => x.id === id); if (!a) return;
   const tel = telZap(a.telefone);
@@ -311,7 +354,7 @@ function avisarPronto(id) {
     `Seu carro${veic ? ` (${veic})` : ''} já está *pronto* e pode ser retirado.`,
     '',
     `Serviço: ${a.itens.map(i => i.nome).join(', ')}`,
-    `Valor: ${brl(totalLanc(a))}`,
+    emAberto(a) ? `Valor a pagar na retirada: ${brl(totalLanc(a))}` : `Valor: ${brl(totalLanc(a))} (já pago)`,
     '',
     'Obrigado pela preferência!'
   ].join('\n');
@@ -563,6 +606,8 @@ document.addEventListener('click', e => {
   }
   if (t.dataset.editA) editarAv(t.dataset.editA);
   if (t.dataset.avisarA) avisarPronto(t.dataset.avisarA);
+  if (t.dataset.receberA) receberAv(t.dataset.receberA);
+  if (t.dataset.irDia) { $('#a-filtro').value = t.dataset.irDia; ir('dia'); }
   if (t.dataset.delA && confirm('Excluir este carro?')) {
     const a = db.avulsos.find(x => x.id === t.dataset.delA);
     if (a) registrar('Excluiu carro do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ')} · ${brl(totalLanc(a))}`);
@@ -655,8 +700,12 @@ $('#form-av').addEventListener('submit', e => {
   const itens = itensDe('a');
   if (!itens.length) return toast('Marque ao menos um serviço');
   const id = $('#a-id').value;
+  const pagSel = $('#a-pag').value;
+  const aberto = pagSel === 'aberto';
+  const antigo = id ? db.avulsos.find(a => a.id === id) : null;
   const dados = {
-    data: $('#a-data').value, pagamento: $('#a-pag').value,
+    data: $('#a-data').value, pagamento: aberto ? '' : pagSel, aberto,
+    pagoEm: aberto ? null : (antigo && !emAberto(antigo) && antigo.pagoEm) || $('#a-data').value,
     cliente: $('#a-cliente').value.trim(), telefone: $('#a-tel').value.trim(),
     veiculo: $('#a-veiculo').value.trim(), placa: $('#a-placa').value.trim(),
     itens, obs: $('#a-obs').value.trim()
@@ -664,7 +713,7 @@ $('#form-av').addEventListener('submit', e => {
   if (id) Object.assign(db.avulsos.find(a => a.id === id), dados);
   else db.avulsos.push({ id: uid(), criado: Date.now(), ...dados });
   registrar(id ? 'Editou carro do dia a dia' : 'Lançou carro do dia a dia',
-    `${[dados.cliente, dados.veiculo, dados.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${dados.pagamento} · ${brl(itens.reduce((s, i) => s + i.valor, 0))}`);
+    `${[dados.cliente, dados.veiculo, dados.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${aberto ? 'pagamento em aberto' : dados.pagamento} · ${brl(itens.reduce((s, i) => s + i.valor, 0))}`);
   salvar();
   $('#a-filtro').value = dados.data;
   limparAv();

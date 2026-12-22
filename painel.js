@@ -74,15 +74,17 @@ function renderPainel() {
   const pend = pendenciasGaragistas();
   const aReceber = pend.reduce((s, p) => s + p.s.aberto, 0);
   const atrasado = pend.filter(p => p.s.status === 'atrasado').reduce((s, p) => s + p.s.aberto, 0);
+  const abertosAv = avAbertos();
+  const abertoAv = somaAv(abertosAv);
 
   const kpi = (t, v, sub, cls = '') => `<div class="kpi ${cls}"><span>${t}</span><strong>${v}</strong><small>${sub}</small></div>`;
   $('#p-kpis').innerHTML = [
     kpi('Faturamento', brl(totGar + totAv), `garagistas + dia a dia ${rotulo}`, 'destaque'),
     kpi('Garagistas', brl(totGar), `${lanc.length} serviço${lanc.length !== 1 ? 's' : ''} lançado${lanc.length !== 1 ? 's' : ''}`),
-    kpi('Dia a dia', brl(totAv), `${carros(avs.length)}, pago na hora`),
+    kpi('Dia a dia', brl(totAv), `${carros(avs.length)}${somaAv(avs.filter(emAberto)) ? ` · ${brl(somaAv(avs.filter(emAberto)))} em aberto` : ''}`),
     kpi('Ticket médio', brl(carrosN ? (totGar + totAv) / carrosN : 0), `${carros(carrosN)} ${rotulo}`),
     kpi('Recebido de garagistas', brl(recebidoGar), `pagamentos ${rotulo}`),
-    kpi('A receber', brl(aReceber), `${pend.length} cobrança${pend.length !== 1 ? 's' : ''} em aberto`),
+    kpi('A receber', brl(aReceber + abertoAv), `garagistas ${brl(aReceber)} · dia a dia ${brl(abertoAv)}`),
     kpi('Atrasado', brl(atrasado), 'mais de 7 dias após fechar', atrasado > 0 ? 'alerta-kpi' : ''),
     kpi('Garagistas ativos', String(new Set(lanc.map(l => l.garagistaId)).size), `de ${db.garagistas.length} cadastrados`)
   ].join('');
@@ -155,13 +157,13 @@ function renderPainel() {
       scales: { x: { ticks: { precision: 0 } }, y: { grid: { display: false } } } }
   });
 
-  $('#p-pendencias').innerHTML = pend.length ? pend
+  $('#p-pendencias').innerHTML = (pend.length || abertosAv.length) ? pend
     .sort((a, b) => b.s.aberto - a.s.aberto).slice(0, 8)
     .map(p => `<div class="item">
       <div class="info"><div class="t">${esc(p.g.nome)}</div><div class="s">${qPeriodo(p.q)} · <span class="badge ${p.s.status}">${STATUS_TXT[p.s.status]}</span>${p.s.enviado ? ' · cobrança enviada' : ' · <span class="warn">cobrança não enviada</span>'}</div></div>
       <div class="v">${brl(p.s.aberto)}</div>
       <button class="btn sm dark" data-det="${p.g.id}|${qKey(p.q)}">Abrir</button>
-    </div>`).join('') : '<div class="empty">Nenhuma cobrança em aberto.</div>';
+    </div>`).join('') + abertosAv.slice(0, 8).map(itemAvAberto).join('') : '<div class="empty">Nenhuma cobrança em aberto.</div>';
 
   const log = [...db.log].sort((a, b) => b.quando.localeCompare(a.quando)).slice(0, 30);
   $('#p-ao-vivo').textContent = ONLINE ? 'Atualiza ao vivo' : '';

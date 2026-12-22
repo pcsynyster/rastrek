@@ -1,4 +1,4 @@
-const CACHE = 'rastrek-v5';
+const CACHE = 'rastrek-v6';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'dados.js', 'painel.js', 'config.js', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

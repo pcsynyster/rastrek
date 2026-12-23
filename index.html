@@ -250,6 +250,7 @@
               </div>
 
               <label>Observação<textarea id="a-obs" rows="2" placeholder="Opcional"></textarea></label>
+              <label class="check-final"><input type="checkbox" id="a-final"><span>Carro finalizado (pago e entregue)</span></label>
 
               <div class="total-line"><span>Total</span><strong id="a-total">R$ 0,00</strong></div>
               <div class="row-btns">
@@ -263,6 +264,10 @@
             <div class="card-head">
               <h3>Carros do dia</h3>
               <input type="date" id="a-filtro" class="mini-date">
+            </div>
+            <div class="seg seg-full" id="a-abas">
+              <button data-aba="servico" class="on">Em serviço <b id="ab-servico">0</b></button>
+              <button data-aba="finalizados">Finalizados <b id="ab-finalizados">0</b></button>
             </div>
             <div id="lista-av"></div>
           </div>

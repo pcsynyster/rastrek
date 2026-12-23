@@ -236,6 +236,8 @@ function avDoMes(ym) { return db.avulsos.filter(a => a.data.startsWith(ym)); }
 function somaAv(lista) { return lista.reduce((s, a) => s + totalLanc(a), 0); }
 function emAberto(a) { return a.aberto === true; }
 function avAbertos() { return db.avulsos.filter(emAberto).sort((a, b) => a.data.localeCompare(b.data)); }
+function finalizado(a) { return a.concluido === true; }
+let abaDia = 'servico';
 function pagTxt(a) { return emAberto(a) ? 'Pagamento em aberto' : a.pagamento; }
 const carros = n => `${n} carro${n !== 1 ? 's' : ''}`;
 
@@ -254,6 +256,7 @@ function editarAv(id) {
   $('#a-id').value = a.id;
   $('#a-data').value = a.data;
   $('#a-pag').value = emAberto(a) ? 'aberto' : a.pagamento;
+  $('#a-final').checked = finalizado(a);
   $('#a-cliente').value = a.cliente || '';
   $('#a-tel').value = a.telefone || '';
   $('#a-veiculo').value = a.veiculo || '';
@@ -280,14 +283,26 @@ function renderDia() {
   $('#d-formas').innerHTML = FORMAS.map(f =>
     `<div><span>${f}</span><strong>${brl(somaAv(lista.filter(a => !emAberto(a) && a.pagamento === f)))}</strong></div>`).join('')
     + `<div class="pag-aberto"><span>Em aberto</span><strong>${brl(abertoDia)}</strong></div>`;
-  $('#lista-av').innerHTML = lista.length ? lista.map(a => {
+  const emServico = lista.filter(a => !finalizado(a));
+  const finalizados = lista.filter(finalizado).sort((a, b) => (b.concluidoEm || '').localeCompare(a.concluidoEm || ''));
+  $('#ab-servico').textContent = emServico.length;
+  $('#ab-finalizados').textContent = finalizados.length;
+  document.querySelectorAll('#a-abas [data-aba]').forEach(b => b.classList.toggle('on', b.dataset.aba === abaDia));
+  const mostrar = abaDia === 'servico' ? emServico : finalizados;
+  $('#lista-av').innerHTML = mostrar.length ? mostrar.map(a => {
     const veic = [a.veiculo, a.placa].filter(Boolean).join(' · ');
-    const status = a.avisado
-      ? `<span class="badge pago">Cliente avisado ${horaTxt(a.avisado)}</span>`
-      : '<span class="badge aberta">Em serviço</span>';
-    const botao = a.telefone
-      ? `<button class="btn sm green" data-avisar-a="${a.id}">${a.avisado ? 'Avisar de novo' : 'Avisar que está pronto'}</button>`
-      : `<button class="btn sm ghost" data-edit-a="${a.id}">Adicionar WhatsApp</button>`;
+    let badges, botoes;
+    if (finalizado(a)) {
+      badges = `<span class="badge pago">Finalizado${a.concluidoEm ? ' ' + horaTxt(a.concluidoEm) : ''}</span>`;
+      botoes = `<button class="btn sm ghost" data-reabrir-a="${a.id}">Voltar para em serviço</button>`;
+    } else {
+      badges = (a.avisado ? `<span class="badge pago">Cliente avisado ${horaTxt(a.avisado)}</span>` : '<span class="badge aberta">Em serviço</span>')
+        + (emAberto(a) ? '<span class="badge atrasado">A receber</span>' : '');
+      botoes = (a.telefone
+        ? `<button class="btn sm green" data-avisar-a="${a.id}">${a.avisado ? 'Avisar de novo' : 'Avisar que está pronto'}</button>`
+        : `<button class="btn sm ghost" data-edit-a="${a.id}">Adicionar WhatsApp</button>`)
+        + `<button class="btn sm primary" data-finalizar-a="${a.id}">Finalizar</button>`;
+    }
     return `<div class="item av-item">
       <div class="av-top">
         <div class="info"><div class="t">${esc(a.cliente || veic || 'Cliente')}</div>
@@ -296,11 +311,11 @@ function renderDia() {
         <div class="acts"><button class="icon-btn" data-edit-a="${a.id}">${ICON_EDIT}</button><button class="icon-btn del" data-del-a="${a.id}">${ICON_DEL}</button></div>
       </div>
       <div class="av-bottom">
-        <div class="av-badges">${status}${emAberto(a) ? '<span class="badge atrasado">A receber</span>' : ''}</div>
-        <div class="av-btns">${emAberto(a) ? `<button class="btn sm primary" data-receber-a="${a.id}">Receber</button>` : ''}${botao}</div>
+        <div class="av-badges">${badges}</div>
+        <div class="av-btns">${botoes}</div>
       </div>
     </div>`;
-  }).join('') : '<div class="empty">Nenhum carro lançado neste dia.</div>';
+  }).join('') : `<div class="empty">${!lista.length ? 'Nenhum carro lançado neste dia.' : abaDia === 'servico' ? 'Nenhum carro em serviço. Tudo finalizado.' : 'Nenhum carro finalizado ainda.'}</div>`;
   preencherClientes();
 }
 
@@ -319,28 +334,41 @@ function preencherClientes() {
     .map(c => `<option value="${esc(c.nome)}">${esc(c.telefone)}</option>`).join('');
 }
 
-function receberAv(id) {
+function finalizarAv(id) {
   const a = db.avulsos.find(x => x.id === id); if (!a) return;
-  $('#m-titulo').textContent = 'Receber pagamento';
+  const descr = [a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente';
+  $('#m-titulo').textContent = 'Finalizar carro';
   $('#m-corpo').innerHTML = `
-    <p class="muted small">${esc([a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente')} · lançado em ${fmtData(a.data)}</p>
-    <div class="det-total"><span>Valor</span><strong>${brl(totalLanc(a))}</strong></div>
+    <p class="muted small">${esc(descr)} · lançado em ${fmtData(a.data)}</p>
+    <div class="det-total"><span>${emAberto(a) ? 'Valor a receber' : 'Valor'}</span><strong>${brl(totalLanc(a))}</strong></div>
     <div class="grid2">
-      <label>Forma de pagamento<select id="rc-forma">${FORMAS.map(f => `<option>${f}</option>`).join('')}</select></label>
-      <label>Data<input type="date" id="rc-data" value="${hoje()}"></label>
+      <label>Forma de pagamento<select id="rc-forma">${FORMAS.map(f => `<option ${!emAberto(a) && a.pagamento === f ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
+      <label>Data do pagamento<input type="date" id="rc-data" value="${!emAberto(a) && a.pagoEm ? a.pagoEm : hoje()}"></label>
     </div>
-    <button class="btn primary" style="width:100%" id="rc-ok">Confirmar pagamento</button>`;
+    <button class="btn primary" style="width:100%" id="rc-ok">Confirmar e finalizar</button>`;
   $('#modal').hidden = false;
   $('#rc-ok').onclick = () => {
+    const estavaAberto = emAberto(a);
     a.aberto = false;
     a.pagamento = $('#rc-forma').value;
     a.pagoEm = $('#rc-data').value || hoje();
-    registrar('Recebeu pagamento do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${a.pagamento} · ${brl(totalLanc(a))}`);
+    a.concluido = true;
+    a.concluidoEm = new Date().toISOString();
+    registrar(estavaAberto ? 'Recebeu e finalizou carro do dia a dia' : 'Finalizou carro do dia a dia', `${descr} · ${a.pagamento} · ${brl(totalLanc(a))}`);
     salvar();
     $('#modal').hidden = true;
     render();
-    toast('Pagamento recebido');
+    toast('Carro finalizado');
   };
+}
+
+function reabrirAv(id) {
+  const a = db.avulsos.find(x => x.id === id); if (!a) return;
+  a.concluido = false;
+  a.concluidoEm = null;
+  registrar('Voltou carro para em serviço', [a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ') || 'Cliente');
+  salvar(); render();
+  toast('Carro voltou para em serviço');
 }
 
 function avisarPronto(id) {
@@ -606,8 +634,10 @@ document.addEventListener('click', e => {
   }
   if (t.dataset.editA) editarAv(t.dataset.editA);
   if (t.dataset.avisarA) avisarPronto(t.dataset.avisarA);
-  if (t.dataset.receberA) receberAv(t.dataset.receberA);
-  if (t.dataset.irDia) { $('#a-filtro').value = t.dataset.irDia; ir('dia'); }
+  if (t.dataset.finalizarA) finalizarAv(t.dataset.finalizarA);
+  if (t.dataset.reabrirA) reabrirAv(t.dataset.reabrirA);
+  if (t.dataset.aba) { abaDia = t.dataset.aba; renderDia(); }
+  if (t.dataset.irDia) { $('#a-filtro').value = t.dataset.irDia; abaDia = 'servico'; ir('dia'); }
   if (t.dataset.delA && confirm('Excluir este carro?')) {
     const a = db.avulsos.find(x => x.id === t.dataset.delA);
     if (a) registrar('Excluiu carro do dia a dia', `${[a.cliente, a.veiculo, a.placa].filter(Boolean).join(' · ')} · ${brl(totalLanc(a))}`);
@@ -703,22 +733,28 @@ $('#form-av').addEventListener('submit', e => {
   const pagSel = $('#a-pag').value;
   const aberto = pagSel === 'aberto';
   const antigo = id ? db.avulsos.find(a => a.id === id) : null;
+  const concluido = $('#a-final').checked;
+  const jaFinalizado = !!(antigo && finalizado(antigo));
+  if (concluido && aberto) return toast('Escolha a forma de pagamento para finalizar');
   const dados = {
     data: $('#a-data').value, pagamento: aberto ? '' : pagSel, aberto,
     pagoEm: aberto ? null : (antigo && !emAberto(antigo) && antigo.pagoEm) || $('#a-data').value,
     cliente: $('#a-cliente').value.trim(), telefone: $('#a-tel').value.trim(),
     veiculo: $('#a-veiculo').value.trim(), placa: $('#a-placa').value.trim(),
-    itens, obs: $('#a-obs').value.trim()
+    itens, obs: $('#a-obs').value.trim(),
+    concluido,
+    concluidoEm: concluido ? (jaFinalizado && antigo.concluidoEm) || new Date().toISOString() : null
   };
   if (id) Object.assign(db.avulsos.find(a => a.id === id), dados);
   else db.avulsos.push({ id: uid(), criado: Date.now(), ...dados });
-  registrar(id ? 'Editou carro do dia a dia' : 'Lançou carro do dia a dia',
+
+  registrar(concluido && !jaFinalizado ? (id ? 'Finalizou carro do dia a dia' : 'Lançou carro do dia a dia já finalizado') : id ? 'Editou carro do dia a dia' : 'Lançou carro do dia a dia',
     `${[dados.cliente, dados.veiculo, dados.placa].filter(Boolean).join(' · ') || 'Cliente'} · ${aberto ? 'pagamento em aberto' : dados.pagamento} · ${brl(itens.reduce((s, i) => s + i.valor, 0))}`);
   salvar();
   $('#a-filtro').value = dados.data;
   limparAv();
   renderDia();
-  toast(id ? 'Carro atualizado' : 'Carro salvo');
+  toast(concluido && !jaFinalizado ? 'Carro finalizado' : id ? 'Carro atualizado' : 'Carro salvo');
 });
 
 $('#q-prev').onclick = () => { qAtual = qMover(qAtual, -1); renderQuinzenas(); };
